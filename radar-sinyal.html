@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Radar Sinyal</title>
+<style>
+:root{--bg:#ede8dc;--ink:#1c1a17;--card:#faf6ee;--blue:#3b3bf0;--g:#0f8a56;--r:#d32f2f;--mut:#7a7467}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);background-image:radial-gradient(#d9d3c4 1.2px,transparent 1.2px);background-size:18px 18px;font-family:"Helvetica Neue",Arial,sans-serif;color:var(--ink);padding:24px 14px 40px}
+.wrap{max-width:520px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:22px}
+h1{margin:0;font-size:44px;line-height:.95;font-weight:900;letter-spacing:-1px}
+.sub{color:var(--mut);font-size:15px;margin-top:8px}
+.btns{display:flex;gap:10px}
+.btn{border:3px solid var(--ink);background:var(--bg);border-radius:40px;padding:10px 16px;font-weight:800;font-size:15px;cursor:pointer;text-align:center;display:flex;align-items:center;gap:8px;color:var(--ink)}
+.face{width:34px;height:34px;background:var(--ink);border-radius:9px;position:relative;flex:none}
+.face:before,.face:after{content:"";position:absolute;top:11px;width:5px;height:5px;background:#fff;border-radius:50%}
+.face:before{left:9px}.face:after{right:9px}
+.face i{position:absolute;left:10px;bottom:8px;width:14px;height:3px;background:#fff;border-radius:2px}
+.card{border:3px solid var(--ink);border-radius:30px;background:var(--card);overflow:hidden;box-shadow:10px 8px 0 var(--ink);margin-bottom:34px}
+.top{background:var(--blue);color:#fff;padding:20px 24px;display:flex;justify-content:space-between;align-items:center}
+.top b{font-size:28px;font-weight:900}.top small{display:block;opacity:.85;margin-top:4px;font-size:15px}
+.price{font-size:40px;font-weight:900;letter-spacing:-1px}
+.body{padding:18px 18px 22px}
+.row{display:flex;align-items:center;gap:18px;margin-bottom:16px}
+.stamp{border:4px double;border-radius:14px;padding:8px 24px;font-size:38px;font-weight:900;letter-spacing:2px;transform:rotate(-2.5deg);flex:none}
+.stamp.TUNGGU{color:#7a7467}.stamp.BELI{color:var(--g)}.stamp.JUAL{color:var(--r)}
+.last{font-size:19px;color:var(--mut)}.last b{color:var(--ink)}
+.tfs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+.tf{border:3px solid var(--ink);border-radius:18px;padding:10px 4px;text-align:center;font-weight:900;font-size:25px;background:#e9e0cc;cursor:pointer}
+.tf small{display:block;font-size:15px;letter-spacing:.5px}
+.tf.naik{background:#d8f0e2;color:var(--g)}.tf.turun{background:#f9d9d7;color:var(--r)}
+.tf.sel{outline:3px solid var(--ink);outline-offset:4px}
+.chart{border:2px solid #e3dccb;border-radius:22px;background:#fff;height:260px;position:relative}
+canvas{width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab}.chg{font-size:16px;font-weight:800;margin-top:2px;text-align:right}.price.up{animation:fu 1.2s}.price.dn{animation:fd 1.2s}@keyframes fu{0%{color:#7dffb0}100%{color:#fff}}@keyframes fd{0%{color:#ffb0b0}100%{color:#fff}}
+.leg{display:flex;gap:22px;margin:14px 4px;color:var(--mut);font-size:18px}
+.leg i{display:inline-block;width:22px;height:5px;border-radius:3px;margin-right:6px;vertical-align:middle}
+.bar{height:34px;border:3px solid var(--ink);border-radius:20px;overflow:hidden;display:flex;margin-top:6px}
+.bar div:first-child{background:var(--g)}.bar div:last-child{background:var(--r);flex:1}
+.bl{display:flex;justify-content:space-between;font-weight:900;font-size:21px;margin:8px 2px 14px}
+.chips{display:flex;flex-wrap:wrap;gap:10px}
+.chip{background:#ece4d0;border-radius:30px;padding:10px 18px;font-size:19px}
+.err{color:var(--r);font-weight:700;padding:8px}
+</style></head><body><div class="wrap">
+<header><div><h1>Radar<br>Sinyal</h1><div class="sub">BTC dan emas, M1 M5 M15, data live</div></div>
+<div class="btns"><div class="btn" id="swap">Ganti<br>pasar</div><div class="btn" id="snd"><span class="face"><i></i></span><span id="sndt">Suara<br>mati</span></div></div></header>
+<div id="cards"></div></div>
+<script>
+const ASSETS=[{id:"btc",sym:"BTCUSDT",name:"BTC/USDT",src:"Binance"},{id:"xau",sym:"PAXGUSDT",name:"XAU/USD",src:"emas via PAXG, Binance"}];
+const TFS=[["M1","1m"],["M5","5m"],["M15","15m"]];
+const HOSTS=["https://api.binance.com","https://data-api.binance.vision"];
+let view={btc:{N:60,off:0},xau:{N:60,off:0}},cur={},lp={},order=[1,0],sound=false,data={},sel={btc:0,xau:0},lastStat={},actx;
+function ema(a,p){const k=2/(p+1);let e=a[0];return a.map((v,i)=>i?(e=v*k+e*(1-k)):e)}
+async function kl(sym,iv){for(const h of HOSTS){try{const r=await fetch(`${h}/api/v3/klines?symbol=${sym}&interval=${iv}&limit=200`);if(r.ok)return(await r.json()).map(k=>({o:+k[1],h:+k[2],l:+k[3],c:+k[4]}))}catch(e){}}return null}
+function analyze(c){const cl=c.map(x=>x.c),e21=ema(cl,21),e55=ema(cl,55),n=cl.length-1;
+ const up=e21[n]>e55[n],dn=e21[n]<e55[n],rise=e21[n]>e21[n-3],fall=e21[n]<e21[n-3],spread=Math.abs(e21[n]-e55[n])/cl[n];
+ let t="sideways";if(spread>0.00012){if(up&&rise&&cl[n]>e21[n])t="naik";else if(dn&&fall&&cl[n]<e21[n])t="turun"}
+ const sig=[];for(let i=56;i<=n;i++){const a=e21[i-1]-e55[i-1],b=e21[i]-e55[i];const W=c.slice(i-12,i+1);if(a<=0&&b>0){const p=i-12+W.findIndex(k=>k.l==Math.min(...W.map(z=>z.l)));sig.push({i,p,t:"beli"})}if(a>=0&&b<0){const p=i-12+W.findIndex(k=>k.h==Math.max(...W.map(z=>z.h)));sig.push({i,p,t:"jual"})}}
+ const w=c.slice(-20);const buy=w.filter(x=>x.c>=x.o).length;
+ return{c,e21,e55,t,sig,buy,sell:20-buy,n,up,dn,rise,fall}}
+function stat(a){const m1=a.M1.t,m5=a.M5.t;if(m1=="naik"&&m5!="turun")return"BELI";if(m1=="turun"&&m5!="naik")return"JUAL";return"TUNGGU"}
+function fmt(v){return v.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}).replace(/,/g,"")}
+function beep(f){try{actx=actx||new AudioContext();const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=f;o.connect(g);g.connect(actx.destination);g.gain.value=.15;o.start();o.stop(actx.currentTime+.25)}catch(e){}}
+function render(){if(window.dg)return;const box=document.getElementById("cards");box.innerHTML="";
+ order.slice(0,1).forEach(ix=>{const A=ASSETS[ix],d=data[A.id];const el=document.createElement("div");el.className="card";
+  if(!d){el.innerHTML=`<div class="top"><div><b>${A.name}</b><small>${A.src}</small></div></div><div class="body err">Memuat data... (jika lama, cek koneksi atau buka file ini langsung di browser)</div>`;box.appendChild(el);return}
+  const s=sel[A.id],tfn=TFS[s][0],a=d[tfn],st=stat(d),last=a.sig[a.sig.length-1],price=a.c[a.n].c;
+  const lastTxt=last?`Sinyal terakhir: <b>${last.t}</b>, ${a.n-last.i} candle lalu di ${tfn}.`:"Belum ada sinyal.";
+  const pct=a.buy/20*100,pv=a.c[a.n-1].c,ch=price-pv,pp=lp[A.id],fl=pp&&price!=pp?(price>pp?'up':'dn'):'';lp[A.id]=price;
+  const reasons=[a.rise?"EMA 21 naik":a.fall?"EMA 21 turun":"EMA 21 datar",price>a.e21[a.n]?"Harga di atas EMA 21":"Harga di bawah EMA 21",a.up?"EMA 21 di atas EMA 55":"EMA 21 di bawah EMA 55",a.buy>a.sell?"Tekanan beli lebih kuat":a.buy<a.sell?"Tekanan jual lebih kuat":"Tekanan seimbang"];
+  el.innerHTML=`<div class="top"><div><b>${A.name}</b><small>${tfn} · ${A.src}</small></div><div><div class="price ${fl}">${fmt(price)}</div><div class="chg">${ch>=0?"▲ +":"▼ -"}${fmt(Math.abs(ch))} (${(ch/pv*100).toFixed(3)}%)</div></div></div>
+  <div class="body"><div class="row"><div class="stamp ${st}">${st}</div><div class="last">${lastTxt}</div></div>
+  <div class="tfs">${TFS.map((t,i)=>{const x=d[t[0]].t;return`<div class="tf ${x} ${i==s?"sel":""}" data-a="${A.id}" data-i="${i}">${t[0]} ${x=="naik"?"▲":x=="turun"?"▼":"■"}<small>${x.toUpperCase()}</small></div>`}).join("")}</div>
+  <div class="chart"><canvas id="cv-${A.id}"></canvas></div>
+  <div class="leg"><span><i style="background:#1c1a17"></i>EMA 21</span><span><i style="background:#e08e0b"></i>EMA 55</span></div>
+  <div class="bar"><div style="width:${pct}%"></div><div></div></div><div class="bl"><span>Beli ${a.buy}</span><span>Jual ${a.sell}</span></div>
+  <div class="chips">${reasons.map(r=>`<span class="chip">${r}</span>`).join("")}</div></div>`;
+  box.appendChild(el);cur[A.id]=a;draw(A.id,a);bind(A.id)});
+ document.querySelectorAll(".tf").forEach(t=>t.onclick=()=>{sel[t.dataset.a]=+t.dataset.i;render()})}
+function draw(id,a){const cv=document.getElementById("cv-"+id),r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1;cv.width=r.width*dpr;cv.height=r.height*dpr;
+ const x=cv.getContext("2d");x.scale(dpr,dpr);const W=r.width,H=r.height,V=view[id],N=V.N,en=a.n-V.off,st=en-N+1,pr=70,pad=14;
+ const cs=a.c.slice(st,en+1);let hi=Math.max(...cs.map(k=>k.h)),lo=Math.min(...cs.map(k=>k.l));const m=(hi-lo)*.08;hi+=m;lo-=m;
+ const Y=v=>pad+(hi-v)/(hi-lo)*(H-2*pad),cw=(W-pr)/N;
+ x.font="15px Arial";x.fillStyle="#8a8474";x.strokeStyle="#ece6d6";x.lineWidth=1;
+ for(let g=0;g<5;g++){const v=hi-(hi-lo)*(g/4),y=Y(v);x.beginPath();x.moveTo(0,y);x.lineTo(W-pr+8,y);x.stroke();x.fillText(Math.round(v),W-pr+12,y+5)}
+ cs.forEach((k,i)=>{const cx=i*cw+cw/2,col=k.c>=k.o?"#0f8a56":"#d32f2f";x.strokeStyle=x.fillStyle=col;x.lineWidth=1.5;x.beginPath();x.moveTo(cx,Y(k.h));x.lineTo(cx,Y(k.l));x.stroke();
+  const t=Y(Math.max(k.o,k.c)),b=Y(Math.min(k.o,k.c));x.fillRect(cx-cw*.3,t,cw*.6,Math.max(2,b-t))});
+ [[a.e21,"#1c1a17"],[a.e55,"#e08e0b"]].forEach(([e,col])=>{x.strokeStyle=col;x.lineWidth=3;x.beginPath();e.slice(st,en+1).forEach((v,i)=>{const cx=i*cw+cw/2;i?x.lineTo(cx,Y(v)):x.moveTo(cx,Y(v))});x.stroke()});
+ {const l=a.c[a.n].c;if(l<hi&&l>lo){const y=Y(l),u=l>=a.c[a.n-1].c,col=u?"#0f8a56":"#d32f2f";x.setLineDash([5,4]);x.strokeStyle=col;x.lineWidth=1;x.beginPath();x.moveTo(0,y);x.lineTo(W-pr+8,y);x.stroke();x.setLineDash([]);x.fillStyle=col;x.fillRect(W-pr+8,y-11,pr-8,22);x.fillStyle="#fff";x.font="bold 13px Arial";x.fillText(Math.round(l),W-pr+12,y+5)}}
+ a.sig.filter(s=>s.p>=st&&s.p<=en).forEach(s=>{const cx=(s.p-st)*cw+cw/2,buy=s.t=="beli",y=buy?Y(a.c[s.p].l)+22:Y(a.c[s.p].h)-22;
+  x.fillStyle=buy?"#0f8a56":"#d32f2f";const w=46,h=26;x.beginPath();x.roundRect(cx-w/2,y-h/2,w,h,5);x.fill();
+  x.beginPath();if(buy){x.moveTo(cx-6,y-h/2);x.lineTo(cx,y-h/2-7);x.lineTo(cx+6,y-h/2)}else{x.moveTo(cx-6,y+h/2);x.lineTo(cx,y+h/2+7);x.lineTo(cx+6,y+h/2)}x.fill();
+  x.fillStyle="#fff";x.font="bold 15px Arial";x.textAlign="center";x.fillText(s.t,cx,y+5);x.textAlign="left"})}
+function bind(id){const cv=document.getElementById("cv-"+id);let sx=null,so=0;
+ const cl=()=>{const a=cur[id],V=view[id];V.off=Math.max(0,Math.min(V.off,a.n-V.N+1))};
+ cv.onpointerdown=e=>{sx=e.clientX;so=view[id].off;window.dg=true;cv.setPointerCapture(e.pointerId);cv.style.cursor="grabbing"};
+ cv.onpointermove=e=>{if(sx==null)return;const V=view[id],cw=(cv.getBoundingClientRect().width-70)/V.N;V.off=Math.round(so+(e.clientX-sx)/cw);cl();draw(id,cur[id])};
+ cv.onpointerup=cv.onpointercancel=()=>{sx=null;window.dg=false;cv.style.cursor="grab"};
+ cv.onwheel=e=>{e.preventDefault();const V=view[id];V.N=Math.max(20,Math.min(150,V.N+(e.deltaY>0?8:-8)));cl();draw(id,cur[id])}}
+async function load(){for(const A of ASSETS){const o={};let ok=true;
+  for(const[n,iv]of TFS){const c=await kl(A.sym,iv);if(!c){ok=false;break}o[n]=analyze(c)}
+  if(ok){data[A.id]=o;const s=stat(o);if(sound&&lastStat[A.id]&&lastStat[A.id]!=s&&s!="TUNGGU")beep(s=="BELI"?880:440);lastStat[A.id]=s}}
+ render()}
+swap.onclick=()=>{order.reverse();render()};
+snd.onclick=()=>{sound=!sound;sndt.innerHTML=sound?"Suara<br>hidup":"Suara<br>mati";if(sound)beep(660)};
+render();load();setInterval(load,5000);addEventListener("resize",render);
+</script></body></html>
